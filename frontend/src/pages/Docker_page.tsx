@@ -5,6 +5,58 @@ import ContainerTerminal from "../components/ContainerTerminal";
 
 type Container = any;
 
+const KRUZKABOT_COMPOSE = `services:
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - kruzkabot_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \\\"db.adminCommand('ping').ok\\\" | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    volumes:
+      - kruzkabot_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  bot:
+    image: kruzkacoffee/kruzkabot:latest
+    container_name: kruzkabot
+    restart: unless-stopped
+    environment:
+      DISCORD_TOKEN: \${DISCORD_TOKEN}
+      DISCORD_CLIENT_ID: \${DISCORD_CLIENT_ID}
+      DISCORD_GUILD_ID: \${DISCORD_GUILD_ID}
+      MONGODB_URI: mongodb://mongodb:27017/kruzka
+      REDIS_URL: redis://redis:6379
+      TEMP_ROOM_PREFIX: \${TEMP_ROOM_PREFIX:-Room}
+      TEMP_ROOM_USER_LIMIT: \${TEMP_ROOM_USER_LIMIT:-0}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  kruzkabot_mongo_data:
+  kruzkabot_redis_data:
+`;
+
+const KRUZKABOT_ENV_TEMPLATE = `DISCORD_TOKEN=
+DISCORD_CLIENT_ID=
+DISCORD_GUILD_ID=
+TEMP_ROOM_PREFIX=Room
+TEMP_ROOM_USER_LIMIT=0`;
+
 export default function Docker_page() {
     const [containers, setContainers] = useState<Container[]>([]);
     const [showForm, setShowForm] = useState(false);
@@ -18,6 +70,7 @@ export default function Docker_page() {
     const [terminalMode, setTerminalMode] = useState<"shell" | "logs">("shell");
     const [logsClearSignal, setLogsClearSignal] = useState(0);
     const [composeMode, setComposeMode] = useState(false);
+    const [composeTemplate, setComposeTemplate] = useState<"custom" | "kruzkabot">("custom");
     const [form, setForm] = useState({
         name: "", image: "", project_path: "", ports: "", volumes: "",
         restart_policy: "unless-stopped", environment: "", compose_yaml: "",
@@ -52,6 +105,13 @@ export default function Docker_page() {
             const index = line.indexOf("=");
             return { name: index >= 0 ? line.slice(0, index).trim() : line, value: index >= 0 ? line.slice(index + 1) : "" };
         });
+        if (composeTemplate === "kruzkabot") {
+            const values = Object.fromEntries(environment.map((item) => [item.name, item.value]));
+            if (!values.DISCORD_TOKEN || !values.DISCORD_CLIENT_ID) {
+                setError("Для KruzkaBot укажите DISCORD_TOKEN и DISCORD_CLIENT_ID");
+                return;
+            }
+        }
         try {
             await createContainer({
                 ...form,
@@ -63,6 +123,7 @@ export default function Docker_page() {
             });
             setShowForm(false);
             setComposeMode(false);
+            setComposeTemplate("custom");
             setForm({ name: "", image: "", project_path: "", ports: "", volumes: "", restart_policy: "unless-stopped", environment: "", compose_yaml: "" });
             await loadContainers();
         } catch (e: any) { setError(e.response?.data?.message ?? e.response?.data?.error ?? "Не удалось создать контейнер"); }
@@ -132,7 +193,7 @@ export default function Docker_page() {
             </table>
         </div>
         {showForm && <div id="popup"><form className={`popup_window pbody${composeMode ? " compose_popup" : ""}`} onSubmit={submit}>
-            <div className="phead"><h2>New container</h2><button type="button" onClick={() => setShowForm(false)}><X/></button></div>
+            <div className="phead"><h2>New container</h2><button type="button" onClick={() => { setShowForm(false); setComposeMode(false); setComposeTemplate("custom"); }}><X/></button></div>
             <div className="pbody">
                 <label className="docker_compose_toggle">
                     <input type="checkbox" checked={composeMode} onChange={(e) => setComposeMode(e.target.checked)} />
@@ -140,7 +201,18 @@ export default function Docker_page() {
                 </label>
                 <input required placeholder={composeMode ? "Project/primary container name (kruzkabot)" : "Container name"} value={form.name} onChange={(e) => setForm({...form, name: e.target.value})}/>
                 {!composeMode && <input required placeholder="Image (nginx:latest)" value={form.image} onChange={(e) => setForm({...form, image: e.target.value})}/>}
+                {composeMode && <select value={composeTemplate} onChange={(e) => {
+                    const value = e.target.value as "custom" | "kruzkabot";
+                    setComposeTemplate(value);
+                    if (value === "kruzkabot") {
+                        setForm((current) => ({ ...current, name: "kruzkabot", project_path: "kruzkabot", image: "", compose_yaml: KRUZKABOT_COMPOSE, environment: KRUZKABOT_ENV_TEMPLATE }));
+                    }
+                }}>
+                    <option value="custom">Custom Compose project</option>
+                    <option value="kruzkabot">KruzkaBot + MongoDB + Redis</option>
+                </select>}
                 {composeMode && <textarea required rows={12} placeholder={'Paste docker-compose.yml here\n\nservices:\n  bot:\n    image: ...'} value={form.compose_yaml} onChange={(e) => setForm({...form, compose_yaml: e.target.value})}/>}
+                {composeMode && composeTemplate === "kruzkabot" && <small className="docker_compose_hint">MongoDB и Redis будут созданы автоматически в отдельной Compose-сети. Используется готовый Docker-образ бота, поэтому Dockerfile на сервере не нужен.</small>}
                 <input placeholder="Project folder (optional)" value={form.project_path} onChange={(e) => setForm({...form, project_path: e.target.value})}/>
                 {!composeMode && <input placeholder="Ports, one per line: 8080:80" value={form.ports} onChange={(e) => setForm({...form, ports: e.target.value})}/>}
                 {!composeMode && <textarea placeholder="Volumes, one per line" value={form.volumes} onChange={(e) => setForm({...form, volumes: e.target.value})}/>}

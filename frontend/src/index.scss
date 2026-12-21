@@ -559,6 +559,11 @@ body {
         width: auto;
         min-width: auto;
     }
+    .docker_compose_hint {
+        color: var(--text-color);
+        opacity: 0.8;
+        line-height: 1.4;
+    }
     .popup_window textarea[rows="12"] {
         min-height: 220px;
         resize: vertical;

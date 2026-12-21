@@ -7,6 +7,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\Docker;
 use App\Services\SystemMonitorService;
+use App\Http\Controllers\DockerRegistryController;
 
 Route::middleware("auth:sanctum")->get("/user", function (Request $request) {
     return $request->user();
@@ -49,3 +50,11 @@ Route::delete('/docker/containers/{container}', [Docker::class, 'destroy'])
 Route::get('/dashboard/settings', [SettingsController::class, 'dashboardSettings'])->middleware('auth:sanctum');
 
 Route::post('/dashboard/settings/save', [SettingsController::class, 'saveSettings'])->middleware('auth:sanctum');
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/docker/registries', [DockerRegistryController::class, 'index']);
+    Route::post('/docker/registries', [DockerRegistryController::class, 'store']);
+    Route::delete('/docker/registries/{registry}', [DockerRegistryController::class, 'destroy']);
+    Route::get('/docker/images', [DockerRegistryController::class, 'images']);
+    Route::post('/docker/images/pull', [DockerRegistryController::class, 'pull']);
+});

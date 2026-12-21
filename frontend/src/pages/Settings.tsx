@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getSettings } from "../api/settings";
+import { getSettings, getDockerRegistries, connectDockerRegistry } from "../api/settings";
 import { SaveSettings } from "../api/settings"
 
 import {
@@ -26,6 +26,9 @@ export default function Settings() {
 
     const [settingsServer, setSettingsServer] = useState<ServerSetting[]>([]);
     const [settings, setSettings] = useState<Record<string, string[]>>({});
+    const [registries, setRegistries] = useState<any[]>([]);
+    const [registry, setRegistry] = useState({ name: "Docker Hub", registry_url: "docker.io", username: "", token: "" });
+    const [registryMessage, setRegistryMessage] = useState("");
 
     useEffect(() => {
         const loadSettings = async () => {
@@ -49,6 +52,23 @@ export default function Settings() {
 
         loadSettings();
     }, []);
+
+    useEffect(() => {
+        getDockerRegistries().then((response) => setRegistries(response.data)).catch(() => undefined);
+    }, []);
+
+    async function saveRegistry(event: React.FormEvent) {
+        event.preventDefault();
+        setRegistryMessage("");
+        try {
+            await connectDockerRegistry(registry);
+            setRegistry({ ...registry, token: "" });
+            setRegistryMessage("Подключение отправлено агенту");
+            setRegistries((await getDockerRegistries()).data);
+        } catch (error: any) {
+            setRegistryMessage(error.response?.data?.message ?? "Не удалось подключить Registry");
+        }
+    }
 
     const handleSettingChange = (
         settingName: string,
@@ -117,6 +137,16 @@ export default function Settings() {
                             <Save size={18} />
                             Save
                         </button>
+                    </form>
+                    <form className="input_icon" onSubmit={saveRegistry}>
+                        <h3>Docker Registry</h3>
+                        <input placeholder="Registry URL (docker.io или ghcr.io)" value={registry.registry_url} onChange={(e) => setRegistry({...registry, registry_url: e.target.value})} />
+                        <input placeholder="Account name" value={registry.name} onChange={(e) => setRegistry({...registry, name: e.target.value})} />
+                        <input placeholder="Username" value={registry.username} onChange={(e) => setRegistry({...registry, username: e.target.value})} />
+                        <input type="password" placeholder="Access token" value={registry.token} onChange={(e) => setRegistry({...registry, token: e.target.value})} required />
+                        <button type="submit" className="btn_icon"><Save size={18}/>Connect Docker Registry</button>
+                        {registryMessage && <span>{registryMessage}</span>}
+                        {registries.map((item) => <span key={item.id}>{item.name} — {item.registry_url} — {item.username}</span>)}
                     </form>
                 </div>
 

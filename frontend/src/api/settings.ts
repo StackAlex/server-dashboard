@@ -10,3 +10,7 @@ export const SaveSettings = (type: string, data: Record<string, string[]>) => {
         data,
     });
 };
+
+export const getDockerRegistries = () => api.get('/docker/registries');
+export const connectDockerRegistry = (data: unknown) => api.post('/docker/registries', data);
+export const deleteDockerRegistry = (id: number) => api.delete(`/docker/registries/${id}`);

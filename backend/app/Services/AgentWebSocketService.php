@@ -6,6 +6,7 @@ use App\Models\AgentMetric;
 use App\Models\ServerAgent;
 use App\Models\AgentCommand;
 use App\Models\DockerContainer;
+use App\Models\DockerImage;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
@@ -113,6 +114,17 @@ class AgentWebSocketService
 
             case 'docker:container:error':
                 $this->handleDockerContainerError($connection, $message);
+                break;
+
+            case 'docker:registry:login:result':
+                break;
+
+            case 'docker:image:pull:result':
+                $this->handleDockerImagePullResult($connection, $message);
+                break;
+
+            case 'docker:image:pull:error':
+                $this->handleDockerImagePullError($connection, $message);
                 break;
 
             case 'heartbeat':
@@ -793,6 +805,32 @@ class AgentWebSocketService
                 'status' => 'error: ' . ($payload['error'] ?? 'agent error'),
             ]);
         }
+    }
+
+    protected function handleDockerImagePullResult(
+        AgentSocketConnection $connection,
+        array $message
+    ): void {
+        if (!$connection->authenticated) return;
+        $payload = $message['payload'] ?? [];
+        $image = DockerImage::find($payload['image_id'] ?? null);
+        if (!$image) return;
+        $image->update([
+            'status' => 'downloaded',
+            'image_id' => $payload['docker_id'] ?? null,
+            'digest' => $payload['digest'] ?? null,
+            'size' => $payload['size'] ?? null,
+        ]);
+    }
+
+    protected function handleDockerImagePullError(
+        AgentSocketConnection $connection,
+        array $message
+    ): void {
+        if (!$connection->authenticated) return;
+        $payload = $message['payload'] ?? [];
+        $image = DockerImage::find($payload['image_id'] ?? null);
+        if ($image) $image->update(['status' => 'error: ' . ($payload['error'] ?? 'pull failed')]);
     }
 
 

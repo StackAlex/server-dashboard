@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Play, SquarePlus, Square, Pause, RotateCw, Trash2, X } from "lucide-react";
-import { allContainers, createContainer, containerAction, deleteContainer } from "../api/docker";
+import { allContainers, createContainer, containerAction, deleteContainer, allImages, pullImage } from "../api/docker";
 
 type Container = any;
 
@@ -9,12 +9,14 @@ export default function Docker_page() {
     const [showForm, setShowForm] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const [images, setImages] = useState<any[]>([]);
+    const [imageName, setImageName] = useState("");
     const [form, setForm] = useState({
         name: "", image: "", project_path: "", ports: "", volumes: "",
         restart_policy: "unless-stopped", environment: "",
     });
 
-    useEffect(() => { document.title = "Dashboard | Docker"; loadContainers(); }, []);
+    useEffect(() => { document.title = "Dashboard | Docker"; loadContainers(); loadImages(); }, []);
 
     async function loadContainers() {
         try {
@@ -24,6 +26,16 @@ export default function Docker_page() {
         } catch (e: any) {
             setError(e.response?.data?.error ?? "Не удалось загрузить контейнеры");
         } finally { setLoading(false); }
+    }
+
+    async function loadImages() {
+        try { setImages((await allImages()).data); } catch { setImages([]); }
+    }
+
+    async function pull() {
+        if (!imageName.trim()) return;
+        try { await pullImage({ image: imageName.trim() }); setImageName(""); await loadImages(); }
+        catch (e: any) { setError(e.response?.data?.message ?? e.response?.data?.error ?? "Не удалось загрузить образ"); }
     }
 
     async function submit(event: React.FormEvent) {
@@ -66,6 +78,14 @@ export default function Docker_page() {
                 <button className="docker_action btn_icon" onClick={loadContainers}><RotateCw size={18}/>Update</button>
             </div>
             {error && <p role="alert" className="docker_error">{error}</p>}
+            <div className="docker_pull">
+                <input placeholder="Image (nginx:latest или ghcr.io/user/image:tag)" value={imageName} onChange={(e) => setImageName(e.target.value)} />
+                <button className="docker_action btn_icon" onClick={pull}>Pull image</button>
+            </div>
+            {images.length > 0 && <><h3 className="table_title"><span className="tablename">🖼 Images</span></h3>
+                <table className="table_containers"><thead><tr><th>Repository</th><th>Tag</th><th>Status</th><th>Digest</th></tr></thead><tbody>
+                    {images.map((image) => <tr key={image.id}><td>{image.repository}</td><td>{image.tag}</td><td>{image.status}</td><td>{image.digest ?? "-"}</td></tr>)}
+                </tbody></table></>}
             <h3 className="table_title"><span className="tablename">📦 Containers</span></h3>
             <table className="table_containers"><thead><tr><th>Name</th><th>Image</th><th>Status</th><th>State</th><th>Actions</th></tr></thead>
                 <tbody>{loading ? <tr><td colSpan={5}>Loading...</td></tr> : containers.map((container) => <tr key={container.id}>

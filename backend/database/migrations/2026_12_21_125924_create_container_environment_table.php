@@ -13,7 +13,7 @@ return new class extends Migration
             $table->id();
 
             $table->foreignId('container_id')
-                ->constrained('containers')
+                ->constrained('docker_containers')
                 ->cascadeOnDelete();
 
             $table->string('name');

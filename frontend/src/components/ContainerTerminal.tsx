@@ -3,7 +3,7 @@ import { Terminal } from "xterm";
 import { FitAddon } from "xterm-addon-fit";
 import "xterm/css/xterm.css";
 
-export default function ContainerTerminal({ agentId, containerName, mode = "shell", clearSignal = 0 }: { agentId: string; containerName: string; mode?: "shell" | "logs"; clearSignal?: number }) {
+export default function ContainerTerminal({ agentId, containerName, displayName, mode = "shell", clearSignal = 0 }: { agentId: string; containerName: string; displayName?: string; mode?: "shell" | "logs"; clearSignal?: number }) {
     const rootRef = useRef<HTMLDivElement>(null);
     const xtermRef = useRef<Terminal | null>(null);
     const [status, setStatus] = useState("Disconnected");
@@ -25,5 +25,5 @@ export default function ContainerTerminal({ agentId, containerName, mode = "shel
         return () => { window.removeEventListener("resize", resize); input.dispose(); if (sessionId && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "terminal:close", payload: { session_id: sessionId, reason: "container_settings_closed" } })); ws.close(); terminal.dispose(); xtermRef.current = null; };
     }, [agentId, containerName, mode]);
     useEffect(() => { if (mode === "logs") xtermRef.current?.clear(); }, [clearSignal, mode]);
-    return <div><div style={{ color: "var(--text-color)", marginBottom: 6 }}>{status} — {containerName}</div><div ref={rootRef} tabIndex={0} onClick={() => rootRef.current?.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea")?.focus()} style={{ height: 260, background: "#000", padding: 8, overflow: "hidden" }} /></div>;
+    return <div><div style={{ color: "var(--text-color)", marginBottom: 6 }}>{status} — {displayName ?? containerName}</div><div ref={rootRef} tabIndex={0} onClick={() => rootRef.current?.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea")?.focus()} style={{ height: 260, background: "#000", padding: 8, overflow: "hidden" }} /></div>;
 }

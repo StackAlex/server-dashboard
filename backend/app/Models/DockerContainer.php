@@ -9,6 +9,7 @@ class DockerContainer extends Model
     protected $fillable = [
         'server_agent_id', 'docker_id', 'name', 'image', 'status', 'state',
         'use_proxy', 'project_path', 'ports', 'volumes', 'restart_policy',
+        'compose_yaml',
     ];
 
     protected $casts = [

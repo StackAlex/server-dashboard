@@ -549,6 +549,30 @@ body {
     }
 }
 #docker{
+    .docker_compose_toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+    }
+    .docker_compose_toggle input {
+        width: auto;
+        min-width: auto;
+    }
+    .popup_window textarea[rows="12"] {
+        min-height: 220px;
+        resize: vertical;
+        font-family: "Intel One Mono", monospace;
+        white-space: pre;
+    }
+    .popup_window.compose_popup {
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+    .popup_window.compose_popup > .pbody {
+        height: auto;
+        max-height: none;
+    }
     .docker_actions {
         display: flex;
         gap: 10px;

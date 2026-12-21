@@ -33,7 +33,8 @@ class Docker extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:63', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/'],
-            'image' => ['required', 'string', 'max:255'],
+            'image' => ['required_without:compose_yaml', 'nullable', 'string', 'max:255'],
+            'compose_yaml' => ['nullable', 'string', 'max:500000'],
             'project_path' => ['nullable', 'string', 'max:63', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/'],
             'ports' => ['nullable', 'array'], 'ports.*' => ['string', 'max:100'],
             'volumes' => ['nullable', 'array'], 'volumes.*' => ['string', 'max:255'],
@@ -53,7 +54,12 @@ class Docker extends Controller
         $container = DB::transaction(function () use ($data, $agent) {
             $container = DockerContainer::create([
                 'server_agent_id' => $agent->id, 'name' => $data['name'],
-                'image' => $data['image'], 'project_path' => $data['project_path'] ?? $data['name'],
+                // A Compose project is represented by its primary container in
+                // the existing containers table. The agent starts the complete
+                // project from compose_yaml.
+                'image' => $data['image'] ?? 'compose-project',
+                'compose_yaml' => $data['compose_yaml'] ?? null,
+                'project_path' => $data['project_path'] ?? $data['name'],
                 'ports' => $data['ports'] ?? [], 'volumes' => $data['volumes'] ?? [],
                 'restart_policy' => $data['restart_policy'] ?? 'unless-stopped',
                 'use_proxy' => $data['use_proxy'] ?? false, 'status' => 'provisioning',
@@ -140,6 +146,7 @@ class Docker extends Controller
             'payload' => [
                 'container_id' => $container->id, 'name' => $container->name,
                 'image' => $container->image, 'project_path' => $container->project_path,
+                'compose_yaml' => $container->compose_yaml,
                 'ports' => $container->ports ?? [], 'volumes' => $container->volumes ?? [],
                 'restart_policy' => $container->restart_policy ?? 'unless-stopped',
                 'environment' => $environment,

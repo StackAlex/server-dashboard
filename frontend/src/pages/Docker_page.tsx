@@ -17,9 +17,10 @@ export default function Docker_page() {
     const [environmentText, setEnvironmentText] = useState("");
     const [terminalMode, setTerminalMode] = useState<"shell" | "logs">("shell");
     const [logsClearSignal, setLogsClearSignal] = useState(0);
+    const [composeMode, setComposeMode] = useState(false);
     const [form, setForm] = useState({
         name: "", image: "", project_path: "", ports: "", volumes: "",
-        restart_policy: "unless-stopped", environment: "",
+        restart_policy: "unless-stopped", environment: "", compose_yaml: "",
     });
 
     useEffect(() => { document.title = "Dashboard | Docker"; loadContainers(); loadImages(); }, []);
@@ -54,13 +55,15 @@ export default function Docker_page() {
         try {
             await createContainer({
                 ...form,
+                compose_yaml: composeMode ? form.compose_yaml : null,
                 project_path: form.project_path || form.name,
                 ports: form.ports.split("\n").map((v) => v.trim()).filter(Boolean),
                 volumes: form.volumes.split("\n").map((v) => v.trim()).filter(Boolean),
                 environment,
             });
             setShowForm(false);
-            setForm({ name: "", image: "", project_path: "", ports: "", volumes: "", restart_policy: "unless-stopped", environment: "" });
+            setComposeMode(false);
+            setForm({ name: "", image: "", project_path: "", ports: "", volumes: "", restart_policy: "unless-stopped", environment: "", compose_yaml: "" });
             await loadContainers();
         } catch (e: any) { setError(e.response?.data?.message ?? e.response?.data?.error ?? "Не удалось создать контейнер"); }
     }
@@ -128,14 +131,19 @@ export default function Docker_page() {
                 </tr>)}</tbody>
             </table>
         </div>
-        {showForm && <div id="popup"><form className="popup_window pbody" onSubmit={submit}>
+        {showForm && <div id="popup"><form className={`popup_window pbody${composeMode ? " compose_popup" : ""}`} onSubmit={submit}>
             <div className="phead"><h2>New container</h2><button type="button" onClick={() => setShowForm(false)}><X/></button></div>
             <div className="pbody">
-                <input required placeholder="Container name" value={form.name} onChange={(e) => setForm({...form, name: e.target.value})}/>
-                <input required placeholder="Image (nginx:latest)" value={form.image} onChange={(e) => setForm({...form, image: e.target.value})}/>
+                <label className="docker_compose_toggle">
+                    <input type="checkbox" checked={composeMode} onChange={(e) => setComposeMode(e.target.checked)} />
+                    Use docker-compose.yml
+                </label>
+                <input required placeholder={composeMode ? "Project/primary container name (kruzkabot)" : "Container name"} value={form.name} onChange={(e) => setForm({...form, name: e.target.value})}/>
+                {!composeMode && <input required placeholder="Image (nginx:latest)" value={form.image} onChange={(e) => setForm({...form, image: e.target.value})}/>}
+                {composeMode && <textarea required rows={12} placeholder={'Paste docker-compose.yml here\n\nservices:\n  bot:\n    image: ...'} value={form.compose_yaml} onChange={(e) => setForm({...form, compose_yaml: e.target.value})}/>}
                 <input placeholder="Project folder (optional)" value={form.project_path} onChange={(e) => setForm({...form, project_path: e.target.value})}/>
-                <input placeholder="Ports, one per line: 8080:80" value={form.ports} onChange={(e) => setForm({...form, ports: e.target.value})}/>
-                <textarea placeholder="Volumes, one per line" value={form.volumes} onChange={(e) => setForm({...form, volumes: e.target.value})}/>
+                {!composeMode && <input placeholder="Ports, one per line: 8080:80" value={form.ports} onChange={(e) => setForm({...form, ports: e.target.value})}/>}
+                {!composeMode && <textarea placeholder="Volumes, one per line" value={form.volumes} onChange={(e) => setForm({...form, volumes: e.target.value})}/>}
                 <textarea placeholder="Environment, one per line: KEY=value" value={form.environment} onChange={(e) => setForm({...form, environment: e.target.value})}/>
                 <select value={form.restart_policy} onChange={(e) => setForm({...form, restart_policy: e.target.value})}><option>unless-stopped</option><option>always</option><option>on-failure</option><option>no</option></select>
                 <button className="btn_icon" type="submit">Create</button>
@@ -152,7 +160,7 @@ export default function Docker_page() {
                     <button type="button" className="btn_icon" onClick={() => setTerminalMode("logs")}>Logs</button>
                     {terminalMode === "logs" && <button type="button" className="btn_icon" onClick={() => setLogsClearSignal((value) => value + 1)}>Clear view</button>}
                 </div>
-                <ContainerTerminal agentId={selectedContainer.agent?.agent_id ?? ""} containerName={selectedContainer.name} mode={terminalMode} clearSignal={logsClearSignal} />
+                <ContainerTerminal agentId={selectedContainer.agent?.agent_id ?? ""} containerName={selectedContainer.docker_id || selectedContainer.name} displayName={selectedContainer.name} mode={terminalMode} clearSignal={logsClearSignal} />
             </div>
         </form></div>}
     </section>;

@@ -4,7 +4,6 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use Throwable;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -17,9 +16,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'agent.auth' => \App\Http\Middleware\AgentAuthMiddleware::class,
         ]);
+
+        // API clients must receive JSON 401 responses. There is no Laravel
+        // login route because authentication is handled by the React app.
+        $middleware->redirectGuestsTo(function (Request $request) {
+            return $request->is('api/*') || $request->expectsJson()
+                ? null
+                : '/login';
+        });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e) {
+        $exceptions->shouldRenderJsonWhen(function (Request $request, \Throwable $e) {
             return $request->is('api/*') || $request->expectsJson();
         });
     })

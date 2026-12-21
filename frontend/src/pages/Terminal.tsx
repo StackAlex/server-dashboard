@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Terminal } from "xterm";
 import { FitAddon } from "xterm-addon-fit";
 import { allAgent } from "../api/agent";
+import { allContainers } from "../api/docker";
 import "xterm/css/xterm.css";
 import ListSelect_By_StackAlex from "../components/ui/ListSelect_By_StackAlex/ListSelect_By_StackAlex";
 
@@ -16,10 +17,15 @@ export default function Terminal_page() {
         queryKey: ["agents"],
         queryFn: allAgent,
     });
+    const { data: containerData } = useQuery({
+        queryKey: ["docker-containers"],
+        queryFn: async () => (await allContainers()).data,
+    });
     console.log(allAgentId)
     const [connected, setConnected] = useState(false);
     const [terminalStart, setTerminalStart] = useState(false);
     const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
+    const [selectedContainer, setSelectedContainer] = useState<string>("");
 
     const generateRequestId = () => {
         if (
@@ -97,6 +103,7 @@ export default function Terminal_page() {
 
                     payload: {
                         agent_id: selectedAgent,
+                        container_name: selectedContainer || undefined,
                         cols: terminal.cols,
                         rows: terminal.rows,
                     },
@@ -330,6 +337,18 @@ export default function Terminal_page() {
                         setSelectedAgent(agentId);
                     }}
                 />
+                <select
+                    value={selectedContainer}
+                    onChange={(event) => setSelectedContainer(event.target.value)}
+                    disabled={terminalStart}
+                >
+                    <option value="">Host terminal</option>
+                    {(containerData?.containers ?? []).map((container: any) => (
+                        <option key={container.id} value={container.name}>
+                            Container: {container.name}
+                        </option>
+                    ))}
+                </select>
                 {!terminalStart ? (
                     <button
                         className="btn_icon"

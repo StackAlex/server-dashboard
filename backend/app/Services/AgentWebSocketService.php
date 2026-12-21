@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AgentMetric;
 use App\Models\ServerAgent;
+use App\Models\AgentCommand;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
@@ -691,6 +692,54 @@ class AgentWebSocketService
         ]);
 
         return false;
+    }
+
+    /**
+     * Queue a command for the long-running WebSocket process.
+     * HTTP requests and agent:ws do not share this service instance.
+     */
+    public function queueToAgent(
+        string $agentUuid,
+        array $message
+    ): bool {
+        AgentCommand::create([
+            'agent_id' => $agentUuid,
+            'request_id' => $message['request_id'] ?? null,
+            'message' => $message,
+            'expires_at' => now()->addSeconds(30),
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Called by agent:ws. It runs in the process that owns WebSocket sockets.
+     */
+    public function dispatchQueuedCommands(): void
+    {
+        foreach (AgentCommand::query()
+            ->whereNull('processed_at')
+            ->where(function ($query) {
+                $query->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            })
+            ->orderBy('id')
+            ->limit(100)
+            ->get() as $command) {
+            $connection = $this->findAgentConnection($command->agent_id);
+
+            if (!$connection) {
+                continue;
+            }
+
+            if ($connection->send($command->message)) {
+                $command->update(['processed_at' => now()]);
+            }
+        }
+
+        AgentCommand::whereNotNull('processed_at')
+            ->orWhere('expires_at', '<', now())
+            ->delete();
     }
 
 

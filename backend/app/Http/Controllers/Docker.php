@@ -49,7 +49,7 @@ class Docker extends Controller
         /*
          * Отправляем запрос агенту.
          */
-        $sent = $this->webSocketService->sendToAgent(
+        $sent = $this->webSocketService->queueToAgent(
             $agentUuid,
             [
                 'type' => 'docker:containers',

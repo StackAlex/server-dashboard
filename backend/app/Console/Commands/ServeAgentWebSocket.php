@@ -61,6 +61,10 @@ class ServeAgentWebSocket extends Command
         $lastPing = time();
 
         while (true) {
+            // HTTP requests enqueue commands in the shared database.
+            // This process owns the actual WebSocket connections.
+            $service->dispatchQueuedCommands();
+
             // WebSocket heartbeat
             if (time() - $lastPing >= 30) {
                 foreach ($connections as $client) {

@@ -16,6 +16,7 @@ export default function Docker_page() {
     const [proxyEnabled, setProxyEnabled] = useState(false);
     const [environmentText, setEnvironmentText] = useState("");
     const [terminalMode, setTerminalMode] = useState<"shell" | "logs">("shell");
+    const [logsClearSignal, setLogsClearSignal] = useState(0);
     const [form, setForm] = useState({
         name: "", image: "", project_path: "", ports: "", volumes: "",
         restart_policy: "unless-stopped", environment: "",
@@ -80,6 +81,7 @@ export default function Docker_page() {
         setProxyEnabled(Boolean(container.use_proxy));
         setEnvironmentText((container.environment ?? []).map((item: any) => `${item.name}=${item.value ?? ""}`).join("\n"));
         setTerminalMode("shell");
+        setLogsClearSignal(0);
     }
 
     async function saveSettings(event: React.FormEvent) {
@@ -148,8 +150,9 @@ export default function Docker_page() {
                 <div style={{ display: "flex", gap: 8 }}>
                     <button type="button" className="btn_icon" onClick={() => setTerminalMode("shell")}>Terminal</button>
                     <button type="button" className="btn_icon" onClick={() => setTerminalMode("logs")}>Logs</button>
+                    {terminalMode === "logs" && <button type="button" className="btn_icon" onClick={() => setLogsClearSignal((value) => value + 1)}>Clear view</button>}
                 </div>
-                <ContainerTerminal key={`${selectedContainer.id}-${terminalMode}`} agentId={selectedContainer.agent?.agent_id ?? ""} containerName={selectedContainer.name} mode={terminalMode} />
+                <ContainerTerminal agentId={selectedContainer.agent?.agent_id ?? ""} containerName={selectedContainer.name} mode={terminalMode} clearSignal={logsClearSignal} />
             </div>
         </form></div>}
     </section>;

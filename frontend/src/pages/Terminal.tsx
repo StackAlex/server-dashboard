@@ -379,8 +379,7 @@ export default function Terminal_page() {
                     height: "80%",
                     overflow: "hidden",
                 }}
-                onClick={(event) => {
-                    event.preventDefault();
+                onClick={() => {
                     focusTerminalRef.current?.();
                 }}
             />

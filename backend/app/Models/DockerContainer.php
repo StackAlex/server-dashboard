@@ -21,4 +21,9 @@ class DockerContainer extends Model
     {
         return $this->hasMany(ContainerEnvironment::class, 'container_id');
     }
+
+    public function agent()
+    {
+        return $this->belongsTo(ServerAgent::class, 'server_agent_id');
+    }
 }

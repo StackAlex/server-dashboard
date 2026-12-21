@@ -24,7 +24,7 @@ class Docker extends Controller
         }
 
         return response()->json([
-            'containers' => DockerContainer::with('environment')
+            'containers' => DockerContainer::with(['environment', 'agent:id,agent_id,name'])
                 ->where('server_agent_id', $agent->id)->orderBy('name')->get(),
         ]);
     }
@@ -71,6 +71,34 @@ class Docker extends Controller
         return response()->json($container, 202);
     }
 
+    public function update(Request $request, DockerContainer $container): JsonResponse
+    {
+        $data = $request->validate([
+            'use_proxy' => ['required', 'boolean'],
+            'environment' => ['nullable', 'array'],
+            'environment.*.name' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z_][A-Za-z0-9_]*$/'],
+            'environment.*.value' => ['nullable', 'string'],
+            'environment.*.is_secret' => ['nullable', 'boolean'],
+        ]);
+
+        $container->update(['use_proxy' => $data['use_proxy']]);
+        if (array_key_exists('environment', $data)) {
+            $container->environment()->delete();
+            foreach ($data['environment'] ?? [] as $variable) {
+                $container->environment()->create([
+                    'name' => $variable['name'], 'value' => $variable['value'] ?? null,
+                    'is_secret' => $variable['is_secret'] ?? false,
+                ]);
+            }
+        }
+
+        $agent = ServerAgent::find($container->server_agent_id);
+        if (!$agent) return response()->json(['error' => 'Container agent not found'], 404);
+        $container->update(['status' => 'reconfiguring']);
+        $this->queueContainerCommand($agent, 'create', $container->fresh('environment'));
+        return response()->json($container->fresh(['environment', 'agent']), 202);
+    }
+
     public function start(DockerContainer $container): JsonResponse { return $this->queueAction($container, 'start'); }
     public function stop(DockerContainer $container): JsonResponse { return $this->queueAction($container, 'stop'); }
     public function restart(DockerContainer $container): JsonResponse { return $this->queueAction($container, 'restart'); }
@@ -104,6 +132,8 @@ class Docker extends Controller
                 'ports' => $container->ports ?? [], 'volumes' => $container->volumes ?? [],
                 'restart_policy' => $container->restart_policy ?? 'unless-stopped',
                 'environment' => $environment,
+                'use_proxy' => (bool) $container->use_proxy,
+                'proxy_url' => $container->use_proxy ? $this->dockerProxyUrl() : null,
             ],
         ]);
     }
@@ -112,5 +142,12 @@ class Docker extends Controller
     {
         $id = ServerSettings::where('settings', 'Main_agent')->first()?->value[0] ?? null;
         return $id ? ServerAgent::find($id) : null;
+    }
+
+    private function dockerProxyUrl(): ?string
+    {
+        $value = ServerSettings::where('settings', 'Docker_Proxy_URL')->first()?->value;
+        $value = is_array($value) ? ($value[0] ?? null) : $value;
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
 }

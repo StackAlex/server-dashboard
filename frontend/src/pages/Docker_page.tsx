@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Play, SquarePlus, Square, Pause, RotateCw, Trash2, X } from "lucide-react";
-import { allContainers, createContainer, containerAction, deleteContainer, allImages, pullImage } from "../api/docker";
+import { Play, SquarePlus, Square, Pause, RotateCw, Trash2, X, Settings2 } from "lucide-react";
+import { allContainers, createContainer, containerAction, deleteContainer, allImages, pullImage, updateContainer } from "../api/docker";
+import ContainerTerminal from "../components/ContainerTerminal";
 
 type Container = any;
 
@@ -11,6 +12,9 @@ export default function Docker_page() {
     const [error, setError] = useState("");
     const [images, setImages] = useState<any[]>([]);
     const [imageName, setImageName] = useState("");
+    const [selectedContainer, setSelectedContainer] = useState<Container | null>(null);
+    const [proxyEnabled, setProxyEnabled] = useState(false);
+    const [environmentText, setEnvironmentText] = useState("");
     const [form, setForm] = useState({
         name: "", image: "", project_path: "", ports: "", volumes: "",
         restart_policy: "unless-stopped", environment: "",
@@ -70,6 +74,26 @@ export default function Docker_page() {
         catch (e: any) { setError(e.response?.data?.message ?? "Не удалось удалить контейнер"); }
     }
 
+    function openSettings(container: Container) {
+        setSelectedContainer(container);
+        setProxyEnabled(Boolean(container.use_proxy));
+        setEnvironmentText((container.environment ?? []).map((item: any) => `${item.name}=${item.value ?? ""}`).join("\n"));
+    }
+
+    async function saveSettings(event: React.FormEvent) {
+        event.preventDefault();
+        if (!selectedContainer) return;
+        const environment = environmentText.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+            const index = line.indexOf("=");
+            return { name: index >= 0 ? line.slice(0, index).trim() : line, value: index >= 0 ? line.slice(index + 1) : "" };
+        });
+        try {
+            await updateContainer(selectedContainer.id, { use_proxy: proxyEnabled, environment });
+            setSelectedContainer(null);
+            await loadContainers();
+        } catch (e: any) { setError(e.response?.data?.message ?? e.response?.data?.error ?? "Не удалось сохранить настройки"); }
+    }
+
     return <section className="page" id="docker">
         <h1>Docker</h1>
         <div className="docker_window">
@@ -94,6 +118,7 @@ export default function Docker_page() {
                         <button className="docker_action btn_icon" title="Start" onClick={() => action(container.id, "start")}><Play size={16}/></button>
                         <button className="docker_action btn_icon" title="Stop" onClick={() => action(container.id, "stop")}><Square size={16}/></button>
                         <button className="docker_action btn_icon" title="Restart" onClick={() => action(container.id, "restart")}><Pause size={16}/></button>
+                        <button className="docker_action btn_icon" title="Settings" onClick={() => openSettings(container)}><Settings2 size={16}/></button>
                         <button className="docker_action btn_icon" title="Remove" onClick={() => remove(container.id)}><Trash2 size={16}/></button>
                     </div></td>
                 </tr>)}</tbody>
@@ -110,6 +135,15 @@ export default function Docker_page() {
                 <textarea placeholder="Environment, one per line: KEY=value" value={form.environment} onChange={(e) => setForm({...form, environment: e.target.value})}/>
                 <select value={form.restart_policy} onChange={(e) => setForm({...form, restart_policy: e.target.value})}><option>unless-stopped</option><option>always</option><option>on-failure</option><option>no</option></select>
                 <button className="btn_icon" type="submit">Create</button>
+            </div>
+        </form></div>}
+        {selectedContainer && <div id="popup"><form className="popup_window pbody" onSubmit={saveSettings}>
+            <div className="phead"><h2>Container: {selectedContainer.name}</h2><button type="button" onClick={() => setSelectedContainer(null)}><X/></button></div>
+            <div className="pbody">
+                <label><input type="checkbox" checked={proxyEnabled} onChange={(e) => setProxyEnabled(e.target.checked)} /> Use proxy (Docker_Proxy_URL)</label>
+                <textarea placeholder="Environment, one per line: KEY=value" value={environmentText} onChange={(e) => setEnvironmentText(e.target.value)} />
+                <button className="btn_icon" type="submit">Save settings</button>
+                <ContainerTerminal agentId={selectedContainer.agent?.agent_id ?? ""} containerName={selectedContainer.name} />
             </div>
         </form></div>}
     </section>;

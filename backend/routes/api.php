@@ -38,6 +38,8 @@ Route::get('/docker/containers', [Docker::class, 'getContainers'])
     ->middleware('auth:sanctum');
 Route::post('/docker/containers', [Docker::class, 'store'])
     ->middleware('auth:sanctum');
+Route::put('/docker/containers/{container}', [Docker::class, 'update'])
+    ->middleware('auth:sanctum');
 Route::post('/docker/containers/{container}/start', [Docker::class, 'start'])
     ->middleware('auth:sanctum');
 Route::post('/docker/containers/{container}/stop', [Docker::class, 'stop'])

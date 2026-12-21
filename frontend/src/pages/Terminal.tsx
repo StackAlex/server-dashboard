@@ -155,6 +155,18 @@ export default function Terminal_page() {
                         break;
                     }
 
+                    case "terminal:error": {
+                        const errorMessage =
+                            message.payload?.message ??
+                            "Unable to open terminal";
+
+                        terminal.write(
+                            `\r\n\x1b[31m${errorMessage}\x1b[0m\r\n`
+                        );
+                        setConnected(false);
+                        break;
+                    }
+
                     default: {
                         console.log(
                             "Terminal WebSocket message:",

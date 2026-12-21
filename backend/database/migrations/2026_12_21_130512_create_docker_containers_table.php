@@ -21,7 +21,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(
-                ['server_agent_id', 'docker_id']
+                ['docker_id']
             );
         });
     }

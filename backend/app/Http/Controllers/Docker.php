@@ -105,7 +105,18 @@ class Docker extends Controller
 
     public function destroy(DockerContainer $container): JsonResponse
     {
-        return $this->queueAction($container, 'remove');
+        // Remove the database row immediately. The UI should not keep a
+        // deleted container in the list while waiting for the agent.
+        if ($container->docker_id) {
+            $agent = ServerAgent::find($container->server_agent_id);
+            if ($agent) {
+                $this->queueContainerCommand($agent, 'remove', $container);
+            }
+        }
+
+        $container->delete();
+
+        return response()->json(['success' => true]);
     }
 
     private function queueAction(DockerContainer $container, string $action): JsonResponse

@@ -13,6 +13,7 @@ export default function Terminal_page() {
     const terminalRef = useRef<HTMLDivElement>(null);
     const wsRef = useRef<WebSocket | null>(null);
     const sessionIdRef = useRef<string | null>(null);
+    const focusTerminalRef = useRef<(() => void) | null>(null);
     const { data: allAgentId, isLoading } = useQuery({
         queryKey: ["agents"],
         queryFn: allAgent,
@@ -72,6 +73,7 @@ export default function Terminal_page() {
 
         terminal.loadAddon(fitAddon);
         terminal.open(terminalRef.current);
+        focusTerminalRef.current = () => terminal.focus();
 
         fitAddon.fit();
 
@@ -314,6 +316,7 @@ export default function Terminal_page() {
             ws.close();
 
             terminal.dispose();
+            focusTerminalRef.current = null;
 
             wsRef.current = null;
             sessionIdRef.current = null;
@@ -377,13 +380,8 @@ export default function Terminal_page() {
                     overflow: "hidden",
                 }}
                 onClick={(event) => {
-                    event.currentTarget
-                        .querySelector(".xterm")
-                        ?.dispatchEvent(
-                            new MouseEvent("mousedown", {
-                                bubbles: true,
-                            })
-                        );
+                    event.preventDefault();
+                    focusTerminalRef.current?.();
                 }}
             />
 

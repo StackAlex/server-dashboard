@@ -381,6 +381,7 @@ class AgentWebSocketService
                 'cols' => (int) ($payload['cols'] ?? 80),
                 'rows' => (int) ($payload['rows'] ?? 24),
                 'container_name' => $payload['container_name'] ?? null,
+                'mode' => ($payload['mode'] ?? '') === 'logs' ? 'logs' : 'shell',
             ],
         ]);
 

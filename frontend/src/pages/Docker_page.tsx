@@ -15,6 +15,7 @@ export default function Docker_page() {
     const [selectedContainer, setSelectedContainer] = useState<Container | null>(null);
     const [proxyEnabled, setProxyEnabled] = useState(false);
     const [environmentText, setEnvironmentText] = useState("");
+    const [terminalMode, setTerminalMode] = useState<"shell" | "logs">("shell");
     const [form, setForm] = useState({
         name: "", image: "", project_path: "", ports: "", volumes: "",
         restart_policy: "unless-stopped", environment: "",
@@ -78,6 +79,7 @@ export default function Docker_page() {
         setSelectedContainer(container);
         setProxyEnabled(Boolean(container.use_proxy));
         setEnvironmentText((container.environment ?? []).map((item: any) => `${item.name}=${item.value ?? ""}`).join("\n"));
+        setTerminalMode("shell");
     }
 
     async function saveSettings(event: React.FormEvent) {
@@ -143,7 +145,11 @@ export default function Docker_page() {
                 <label><input type="checkbox" checked={proxyEnabled} onChange={(e) => setProxyEnabled(e.target.checked)} /> Use proxy (Docker_Proxy_URL)</label>
                 <textarea placeholder="Environment, one per line: KEY=value" value={environmentText} onChange={(e) => setEnvironmentText(e.target.value)} />
                 <button className="btn_icon" type="submit">Save settings</button>
-                <ContainerTerminal agentId={selectedContainer.agent?.agent_id ?? ""} containerName={selectedContainer.name} />
+                <div style={{ display: "flex", gap: 8 }}>
+                    <button type="button" className="btn_icon" onClick={() => setTerminalMode("shell")}>Terminal</button>
+                    <button type="button" className="btn_icon" onClick={() => setTerminalMode("logs")}>Logs</button>
+                </div>
+                <ContainerTerminal key={`${selectedContainer.id}-${terminalMode}`} agentId={selectedContainer.agent?.agent_id ?? ""} containerName={selectedContainer.name} mode={terminalMode} />
             </div>
         </form></div>}
     </section>;

@@ -35,6 +35,16 @@ Route::post('/deleteAgent', [AgentController::class, 'deleteAgent'])->middleware
 
 Route::get('/docker/containers', [Docker::class, 'getContainers'])
     ->middleware('auth:sanctum');
+Route::post('/docker/containers', [Docker::class, 'store'])
+    ->middleware('auth:sanctum');
+Route::post('/docker/containers/{container}/start', [Docker::class, 'start'])
+    ->middleware('auth:sanctum');
+Route::post('/docker/containers/{container}/stop', [Docker::class, 'stop'])
+    ->middleware('auth:sanctum');
+Route::post('/docker/containers/{container}/restart', [Docker::class, 'restart'])
+    ->middleware('auth:sanctum');
+Route::delete('/docker/containers/{container}', [Docker::class, 'destroy'])
+    ->middleware('auth:sanctum');
 
 Route::get('/dashboard/settings', [SettingsController::class, 'dashboardSettings'])->middleware('auth:sanctum');
 

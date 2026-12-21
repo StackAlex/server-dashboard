@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AgentMetric;
 use App\Models\ServerAgent;
 use App\Models\AgentCommand;
+use App\Models\DockerContainer;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
@@ -104,6 +105,14 @@ class AgentWebSocketService
                     $connection,
                     $message
                 );
+                break;
+
+            case 'docker:container:result':
+                $this->handleDockerContainerResult($connection, $message);
+                break;
+
+            case 'docker:container:error':
+                $this->handleDockerContainerError($connection, $message);
                 break;
 
             case 'heartbeat':
@@ -740,6 +749,50 @@ class AgentWebSocketService
         AgentCommand::whereNotNull('processed_at')
             ->orWhere('expires_at', '<', now())
             ->delete();
+    }
+
+    protected function handleDockerContainerResult(
+        AgentSocketConnection $connection,
+        array $message
+    ): void {
+        if (!$connection->authenticated) {
+            return;
+        }
+
+        $payload = $message['payload'] ?? [];
+        $container = DockerContainer::find($payload['container_id'] ?? null);
+
+        if ($container) {
+            if (($message['type'] ?? '') === 'docker:container:result'
+                && ($payload['action'] ?? '') === 'remove') {
+                $container->delete();
+                return;
+            }
+
+            $container->update([
+                'docker_id' => $payload['docker_id'] ?? $container->docker_id,
+                'status' => $payload['status'] ?? 'created',
+                'state' => $payload['state'] ?? null,
+            ]);
+        }
+    }
+
+    protected function handleDockerContainerError(
+        AgentSocketConnection $connection,
+        array $message
+    ): void {
+        if (!$connection->authenticated) {
+            return;
+        }
+
+        $payload = $message['payload'] ?? [];
+        $container = DockerContainer::find($payload['container_id'] ?? null);
+
+        if ($container) {
+            $container->update([
+                'status' => 'error: ' . ($payload['error'] ?? 'agent error'),
+            ]);
+        }
     }
 
 

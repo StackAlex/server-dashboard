@@ -2,106 +2,115 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ContainerEnvironment;
+use App\Models\DockerContainer;
+use App\Models\ServerAgent;
+use App\Models\ServerSettings;
 use App\Services\AgentWebSocketService;
 use Illuminate\Http\JsonResponse;
-use App\Models\ServerSettings;
-use App\Models\ServerAgent;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class Docker extends Controller
 {
-    public function __construct(
-        protected AgentWebSocketService $webSocketService
-    ) {}
+    public function __construct(protected AgentWebSocketService $webSocketService) {}
 
     public function getContainers(): JsonResponse
     {
-        $agentSetting = ServerSettings::where(
-            'settings',
-            'Main_agent'
-        )->first();
-
-        $agentId = $agentSetting?->value[0] ?? null;
-
-        if (!$agentId) {
-            return response()->json([
-                'error' => 'Main agent is not configured',
-            ], 422);
-        }
-
-        $agent = ServerAgent::find($agentId);
-
+        $agent = $this->mainAgent();
         if (!$agent) {
-            return response()->json([
-                'error' => 'Main agent not found',
-            ], 404);
-        }
-
-        $agentUuid = $agent->agent_id;
-
-        /*
-         * Создаём request_id ДО отправки запроса агенту.
-         */
-        $requestId = bin2hex(
-            random_bytes(16)
-        );
-
-        /*
-         * Отправляем запрос агенту.
-         */
-        $sent = $this->webSocketService->queueToAgent(
-            $agentUuid,
-            [
-                'type' => 'docker:containers',
-                'request_id' => $requestId,
-                'payload' => [],
-            ]
-        );
-
-        if (!$sent) {
-            return response()->json([
-                'error' => 'Main agent is not connected',
-            ], 503);
-        }
-
-        /*
-         * Ждём ответ агента.
-         */
-        $cacheKey = "docker:containers:{$requestId}";
-
-        $timeout = 10;
-
-        $startedAt = microtime(true);
-
-        while (
-            microtime(true) - $startedAt < $timeout
-        ) {
-            $result = Cache::get($cacheKey);
-
-            if ($result !== null) {
-                Cache::forget($cacheKey);
-
-                if (
-                    ($result['status'] ?? null) === 'error'
-                ) {
-                    return response()->json([
-                        'error' =>
-                            $result['payload']['error']
-                            ?? 'Agent error',
-                    ], 500);
-                }
-
-                return response()->json(
-                    $result['payload'] ?? []
-                );
-            }
-
-            usleep(100000);
+            return response()->json(['error' => 'Main agent is not configured'], 422);
         }
 
         return response()->json([
-            'error' => 'Agent response timeout',
-            'request_id' => $requestId,
-        ], 504);
+            'containers' => DockerContainer::with('environment')
+                ->where('server_agent_id', $agent->id)->orderBy('name')->get(),
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:63', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/'],
+            'image' => ['required', 'string', 'max:255'],
+            'project_path' => ['nullable', 'string', 'max:63', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/'],
+            'ports' => ['nullable', 'array'], 'ports.*' => ['string', 'max:100'],
+            'volumes' => ['nullable', 'array'], 'volumes.*' => ['string', 'max:255'],
+            'restart_policy' => ['nullable', 'in:no,always,on-failure,unless-stopped'],
+            'use_proxy' => ['nullable', 'boolean'],
+            'environment' => ['nullable', 'array'],
+            'environment.*.name' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z_][A-Za-z0-9_]*$/'],
+            'environment.*.value' => ['nullable', 'string'],
+            'environment.*.is_secret' => ['nullable', 'boolean'],
+        ]);
+
+        $agent = $this->mainAgent();
+        if (!$agent) {
+            return response()->json(['error' => 'Main agent is not configured'], 422);
+        }
+
+        $container = DB::transaction(function () use ($data, $agent) {
+            $container = DockerContainer::create([
+                'server_agent_id' => $agent->id, 'name' => $data['name'],
+                'image' => $data['image'], 'project_path' => $data['project_path'] ?? $data['name'],
+                'ports' => $data['ports'] ?? [], 'volumes' => $data['volumes'] ?? [],
+                'restart_policy' => $data['restart_policy'] ?? 'unless-stopped',
+                'use_proxy' => $data['use_proxy'] ?? false, 'status' => 'provisioning',
+            ]);
+            foreach ($data['environment'] ?? [] as $variable) {
+                $container->environment()->create([
+                    'name' => $variable['name'], 'value' => $variable['value'] ?? null,
+                    'is_secret' => $variable['is_secret'] ?? false,
+                ]);
+            }
+            return $container->load('environment');
+        });
+
+        $this->queueContainerCommand($agent, 'create', $container);
+        return response()->json($container, 202);
+    }
+
+    public function start(DockerContainer $container): JsonResponse { return $this->queueAction($container, 'start'); }
+    public function stop(DockerContainer $container): JsonResponse { return $this->queueAction($container, 'stop'); }
+    public function restart(DockerContainer $container): JsonResponse { return $this->queueAction($container, 'restart'); }
+
+    public function destroy(DockerContainer $container): JsonResponse
+    {
+        return $this->queueAction($container, 'remove');
+    }
+
+    private function queueAction(DockerContainer $container, string $action): JsonResponse
+    {
+        $agent = ServerAgent::find($container->server_agent_id);
+        if (!$agent) return response()->json(['error' => 'Container agent not found'], 404);
+        $this->queueContainerCommand($agent, $action, $container);
+        $container->update(['status' => $action . '_queued']);
+        return response()->json($container->fresh('environment'), 202);
+    }
+
+    private function queueContainerCommand(ServerAgent $agent, string $action, DockerContainer $container): void
+    {
+        $environment = $container->environment->mapWithKeys(
+            fn (ContainerEnvironment $item) => [$item->name => $item->value]
+        )->all();
+
+        $this->webSocketService->queueToAgent($agent->agent_id, [
+            'type' => 'docker:container:' . $action,
+            'request_id' => (string) Str::uuid(),
+            'payload' => [
+                'container_id' => $container->id, 'name' => $container->name,
+                'image' => $container->image, 'project_path' => $container->project_path,
+                'ports' => $container->ports ?? [], 'volumes' => $container->volumes ?? [],
+                'restart_policy' => $container->restart_policy ?? 'unless-stopped',
+                'environment' => $environment,
+            ],
+        ]);
+    }
+
+    private function mainAgent(): ?ServerAgent
+    {
+        $id = ServerSettings::where('settings', 'Main_agent')->first()?->value[0] ?? null;
+        return $id ? ServerAgent::find($id) : null;
     }
 }

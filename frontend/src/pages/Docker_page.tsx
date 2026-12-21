@@ -1,132 +1,94 @@
-import { RotateCw,
-        SquarePlus,
-        Pencil,
-        Trash2,
-        Pause,
-        PenOff,
-        Square,
-        Play,
- } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Play, SquarePlus, Square, Pause, RotateCw, Trash2, X } from "lucide-react";
+import { allContainers, createContainer, containerAction, deleteContainer } from "../api/docker";
 
-import {useEffect, useState}from 'react';
-import {CheckBox_By_StackAlex} from "../components/ui/CheckBox_By_StackALex/CheckBox_By_StackAlex";
-import { allContainers } from "../api/docker";
+type Container = any;
 
 export default function Docker_page() {
-    const [containers, setContainers] = useState<any[]>([]);
+    const [containers, setContainers] = useState<Container[]>([]);
+    const [showForm, setShowForm] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
+    const [form, setForm] = useState({
+        name: "", image: "", project_path: "", ports: "", volumes: "",
+        restart_policy: "unless-stopped", environment: "",
+    });
 
-    useEffect(() => {
-        document.title = "Dashboard | Docker";
-        loadContainers();
-    }, []);
+    useEffect(() => { document.title = "Dashboard | Docker"; loadContainers(); }, []);
 
     async function loadContainers() {
         try {
             setLoading(true);
-
             const response = await allContainers();
-
-            console.log(response.data);
-
-        } catch (error) {
-            console.error("Failed to load containers:", error);
-        } finally {
-            setLoading(false);
-        }
+            setContainers(response.data?.containers ?? []);
+        } catch (e: any) {
+            setError(e.response?.data?.error ?? "Не удалось загрузить контейнеры");
+        } finally { setLoading(false); }
     }
 
-    const [editCon, setEditCon] = useState(false);
+    async function submit(event: React.FormEvent) {
+        event.preventDefault();
+        setError("");
+        const environment = form.environment.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+            const index = line.indexOf("=");
+            return { name: index >= 0 ? line.slice(0, index).trim() : line, value: index >= 0 ? line.slice(index + 1) : "" };
+        });
+        try {
+            await createContainer({
+                ...form,
+                project_path: form.project_path || form.name,
+                ports: form.ports.split("\n").map((v) => v.trim()).filter(Boolean),
+                volumes: form.volumes.split("\n").map((v) => v.trim()).filter(Boolean),
+                environment,
+            });
+            setShowForm(false);
+            setForm({ name: "", image: "", project_path: "", ports: "", volumes: "", restart_policy: "unless-stopped", environment: "" });
+            await loadContainers();
+        } catch (e: any) { setError(e.response?.data?.message ?? e.response?.data?.error ?? "Не удалось создать контейнер"); }
+    }
 
-    return (
-        <section className="page" id="docker">
-            <h1>Docker</h1>
-            <div className="docker_window">
-                <h2>Docker Page</h2>
-                <div className="docker_actions">
-                    <button className="docker_action btn_icon" 
-                        onClick={()=>setEditCon(!editCon)}
-                    >
-                        {editCon ? (<><PenOff size={18}/>Cancel</>) : (<><Pencil size={18}/>Edit</>)}
-                    </button>
-                    <button className="docker_action btn_icon" >
-                        <RotateCw size={18}/>
-                        Update
-                    </button>
-                    <button className="docker_action btn_icon" >
-                        <SquarePlus size={18}/>
-                        Add Container
-                    </button>
-                    <button className="docker_action btn_icon" >
-                        <Square size={18}/>
-                        Stop
-                    </button>
-                    <button className="docker_action btn_icon" >
-                        <Pause size={18}/>
-                        Pause
-                    </button>
-                    <button className="docker_action btn_icon" >
-                        <Play size={18}/>
-                        Run
-                    </button>
-                    {editCon && (
-                        <>
-                            <button className="docker_action btn_icon" >
-                                <RotateCw size={18}/>
-                                Update
-                            </button>
-                            <button className="docker_action btn_icon" >
-                                <Trash2 size={18}/>
-                                Remove
-                            </button>
-                        </>
-                    )}
+    async function action(id: number, name: string) {
+        try { await containerAction(id, name); await loadContainers(); }
+        catch (e: any) { setError(e.response?.data?.message ?? "Операция не выполнена"); }
+    }
 
-                </div>
-                <h3 className="table_title">
-                    <span className="tablename">📦 Containers</span>
-                </h3>
-                <table className="table_containers">
-                    <thead>
-                        <tr>
-                            <th></th>
-                            <th>Container</th>
-                            <th>Image</th>
-                            <th>Status</th>
-                            <th>Ports</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                {/* <CheckBox_By_StackAlex
-                                    nameCheckBox={`container-${cont.id}`}
-                                    checked={selectedAgents.includes(cont.id)}
-                                    onChange={(checked) => toggleContainer(cont.id, checked)}
-                                /> */}
-                            </td>
-                            <td>Container 1</td>
-                            <td>Image 1</td>
-                            <td>Running</td>
-                            <td>8080</td>
-                            <td>
-                                <div className="docker_actions_container">
-                                    <button className="docker_action btn_icon" >
-                                        <Pencil size={18}/>
-                                    </button>
-                                    <button className="docker_action btn_icon" >
-                                        <Pause size={18}/>
-                                    </button>
-                                    <button className="docker_action btn_icon" >
-                                        <Trash2 size={18}/>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+    async function remove(id: number) {
+        if (!window.confirm("Удалить контейнер и его папку проекта?")) return;
+        try { await deleteContainer(id); await loadContainers(); }
+        catch (e: any) { setError(e.response?.data?.message ?? "Не удалось удалить контейнер"); }
+    }
+
+    return <section className="page" id="docker">
+        <h1>Docker</h1>
+        <div className="docker_window">
+            <div className="docker_actions">
+                <button className="docker_action btn_icon" onClick={() => setShowForm(true)}><SquarePlus size={18}/>Add Container</button>
+                <button className="docker_action btn_icon" onClick={loadContainers}><RotateCw size={18}/>Update</button>
             </div>
-        </section>
-    );
+            {error && <p role="alert" className="docker_error">{error}</p>}
+            <h3 className="table_title"><span className="tablename">📦 Containers</span></h3>
+            <table className="table_containers"><thead><tr><th>Name</th><th>Image</th><th>Status</th><th>State</th><th>Actions</th></tr></thead>
+                <tbody>{loading ? <tr><td colSpan={5}>Loading...</td></tr> : containers.map((container) => <tr key={container.id}>
+                    <td>{container.name}</td><td>{container.image}</td><td>{container.status ?? "-"}</td><td>{container.state ?? "-"}</td>
+                    <td><div className="docker_actions_container">
+                        <button className="docker_action btn_icon" title="Start" onClick={() => action(container.id, "start")}><Play size={16}/></button>
+                        <button className="docker_action btn_icon" title="Stop" onClick={() => action(container.id, "stop")}><Square size={16}/></button>
+                        <button className="docker_action btn_icon" title="Restart" onClick={() => action(container.id, "restart")}><Pause size={16}/></button>
+                        <button className="docker_action btn_icon" title="Remove" onClick={() => remove(container.id)}><Trash2 size={16}/></button>
+                    </div></td>
+                </tr>)}</tbody>
+            </table>
+        </div>
+        {showForm && <div id="popup"><form className="popup_window pbody" onSubmit={submit}>
+            <div className="phead"><h2>New container</h2><button type="button" onClick={() => setShowForm(false)}><X/></button></div>
+            <input required placeholder="Container name" value={form.name} onChange={(e) => setForm({...form, name: e.target.value})}/>
+            <input required placeholder="Image (nginx:latest)" value={form.image} onChange={(e) => setForm({...form, image: e.target.value})}/>
+            <input placeholder="Project folder (optional)" value={form.project_path} onChange={(e) => setForm({...form, project_path: e.target.value})}/>
+            <input placeholder="Ports, one per line: 8080:80" value={form.ports} onChange={(e) => setForm({...form, ports: e.target.value})}/>
+            <textarea placeholder="Volumes, one per line" value={form.volumes} onChange={(e) => setForm({...form, volumes: e.target.value})}/>
+            <textarea placeholder="Environment, one per line: KEY=value" value={form.environment} onChange={(e) => setForm({...form, environment: e.target.value})}/>
+            <select value={form.restart_policy} onChange={(e) => setForm({...form, restart_policy: e.target.value})}><option>unless-stopped</option><option>always</option><option>on-failure</option><option>no</option></select>
+            <button className="btn_icon" type="submit">Create</button>
+        </form></div>}
+    </section>;
 }

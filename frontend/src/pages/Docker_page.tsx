@@ -81,14 +81,16 @@ export default function Docker_page() {
         </div>
         {showForm && <div id="popup"><form className="popup_window pbody" onSubmit={submit}>
             <div className="phead"><h2>New container</h2><button type="button" onClick={() => setShowForm(false)}><X/></button></div>
-            <input required placeholder="Container name" value={form.name} onChange={(e) => setForm({...form, name: e.target.value})}/>
-            <input required placeholder="Image (nginx:latest)" value={form.image} onChange={(e) => setForm({...form, image: e.target.value})}/>
-            <input placeholder="Project folder (optional)" value={form.project_path} onChange={(e) => setForm({...form, project_path: e.target.value})}/>
-            <input placeholder="Ports, one per line: 8080:80" value={form.ports} onChange={(e) => setForm({...form, ports: e.target.value})}/>
-            <textarea placeholder="Volumes, one per line" value={form.volumes} onChange={(e) => setForm({...form, volumes: e.target.value})}/>
-            <textarea placeholder="Environment, one per line: KEY=value" value={form.environment} onChange={(e) => setForm({...form, environment: e.target.value})}/>
-            <select value={form.restart_policy} onChange={(e) => setForm({...form, restart_policy: e.target.value})}><option>unless-stopped</option><option>always</option><option>on-failure</option><option>no</option></select>
-            <button className="btn_icon" type="submit">Create</button>
+            <div className="pbody">
+                <input required placeholder="Container name" value={form.name} onChange={(e) => setForm({...form, name: e.target.value})}/>
+                <input required placeholder="Image (nginx:latest)" value={form.image} onChange={(e) => setForm({...form, image: e.target.value})}/>
+                <input placeholder="Project folder (optional)" value={form.project_path} onChange={(e) => setForm({...form, project_path: e.target.value})}/>
+                <input placeholder="Ports, one per line: 8080:80" value={form.ports} onChange={(e) => setForm({...form, ports: e.target.value})}/>
+                <textarea placeholder="Volumes, one per line" value={form.volumes} onChange={(e) => setForm({...form, volumes: e.target.value})}/>
+                <textarea placeholder="Environment, one per line: KEY=value" value={form.environment} onChange={(e) => setForm({...form, environment: e.target.value})}/>
+                <select value={form.restart_policy} onChange={(e) => setForm({...form, restart_policy: e.target.value})}><option>unless-stopped</option><option>always</option><option>on-failure</option><option>no</option></select>
+                <button className="btn_icon" type="submit">Create</button>
+            </div>
         </form></div>}
     </section>;
 }
